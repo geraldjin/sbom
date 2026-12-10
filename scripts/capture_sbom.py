@@ -7,24 +7,36 @@
 1. **不判断对错，只记录事实**。脚本只跑工具、存原始输出、数格子，不做任何
    "这个字段有没有" 的语义裁决 —— 语义裁决留给 P3 的编码环节，避免测量与
    判定耦合。
+
 2. **artifact_class 是一等维度**。冒烟测试已证伪"供给能力是工具常量"的假设：
    同一款 Syft 扫源码树得到 300 条依赖边，扫已编译二进制只有 1 条。因此
    每个制品必须分别在 source-tree 与 binary 两个类别下各采一次。
-3. **失败也要留痕**。工具崩了、超时了、输出非法 JSON，都要写进 metrics.json
-   并把 exit_code / stderr 尾部带出来，否则后续分析会把"没采到"误当成
-   "不支持"。
+
+3. **Trivy 的输入形态决定成败，不能替工具猜**。实测同一份 Go 二进制：
+       trivy fs      <目录>  -> 0 组件
+       trivy rootfs  <目录>  -> 282 组件 / 9 漏洞
+       trivy fs      <文件>  -> 0 组件
+   二进制分析只在 rootfs / image 目标下启用。所以默认两种模式都跑、分别落盘，
+   由数据决定哪种模式对该制品有效，而不是在采集阶段就写死。
+
+4. **串联路径单独记**。`trivy sbom <syft 的 CDX>` 能在不接触原制品的情况下补出
+   漏洞（实测 283 组件 / 9 漏洞 / 0.8s）。这是"多工具并集"最核心的机制，必须
+   单独测量，否则会把串联能力误算进单工具能力。
+
+5. **失败也要留痕**。工具崩了、超时了、输出非法 JSON、返回 0 组件，都要写进
+   metrics.json，否则后续分析会把"没采到"误当成"不支持"。
 
 用法
 ----
   python capture_sbom.py --id node-express --class source-tree --target src --out sbom/x/source-tree
-  python capture_sbom.py --id node-express --class binary     --target dist --out sbom/x/binary
+  python capture_sbom.py --id node-express --class binary --target dist/a.tgz \
+         --trivy-target dist --trivy-mode fs,rootfs --chain --out sbom/x/binary
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -35,6 +47,7 @@ from pathlib import Path
 from typing import Any
 
 STDERR_TAIL = 1500  # 字符
+VER_RE = re.compile(r"v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.\-]+)?)")
 
 
 # --------------------------------------------------------------------------
@@ -46,6 +59,15 @@ def sha256_file(p: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def dig(d: Any, path: tuple[str, ...], default: Any = None) -> Any:
+    cur = d
+    for k in path:
+        if not isinstance(cur, dict) or k not in cur:
+            return default
+        cur = cur[k]
+    return cur
 
 
 def run(cmd: list[str], timeout: int = 900) -> dict[str, Any]:
@@ -88,9 +110,6 @@ def run(cmd: list[str], timeout: int = 900) -> dict[str, Any]:
         }
 
 
-VER_RE = re.compile(r"v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.\-]+)?)")
-
-
 def tool_version(binary: str, args: list[str] | None = None) -> str | None:
     """取工具版本号。Syft 输出 `Version: 1.57.2`，Trivy 输出 `Version: 0.77.0`，
     统一抽成裸版本串，避免不同格式污染后续比对。"""
@@ -125,10 +144,20 @@ def cdx_metrics(doc: dict) -> dict[str, Any]:
     meta = doc.get("metadata") or {}
     tools = meta.get("tools") or []
     # CDX 1.5+ 的 tools 可能是对象 {components:[...]}
-    if isinstance(tools, dict):
-        tool_list = tools.get("components") or []
-    else:
-        tool_list = tools
+    tool_list = (tools.get("components") or []) if isinstance(tools, dict) else tools
+
+    vulns = doc.get("vulnerabilities") or []
+    sev: dict[str, int] = {}
+    for v in vulns:
+        s = None
+        for r in v.get("ratings") or []:
+            if r.get("severity"):
+                s = str(r["severity"]).upper()
+                break
+        if not s:
+            raw = v.get("severity")
+            s = str(raw).upper() if isinstance(raw, str) and raw else "UNKNOWN"
+        sev[s] = sev.get(s, 0) + 1
 
     def has(c: dict, k: str) -> bool:
         v = c.get(k)
@@ -154,17 +183,29 @@ def cdx_metrics(doc: dict) -> dict[str, Any]:
         "with_swid": sum(1 for c in comps if has(c, "swid")),
         "with_properties": sum(1 for c in comps if has(c, "properties")),
         "with_evidence": sum(1 for c in comps if has(c, "evidence")),
+        "with_copyright": sum(1 for c in comps if has(c, "copyright")),
         "dependency_nodes": len(deps),
         "dependency_edges": sum(len(d.get("dependsOn") or []) for d in deps),
         "has_metadata_component": bool(meta.get("component")),
         "has_metadata_supplier": bool(meta.get("supplier")),
+        "has_metadata_manufacturer": bool(meta.get("manufacturer")),
+        "has_metadata_authors": bool(meta.get("authors")),
         "has_metadata_timestamp": bool(meta.get("timestamp")),
         "tool_count": len(tool_list),
         "has_serial_number": bool(doc.get("serialNumber")),
         "has_signature": "signature" in doc,
         "has_compositions": bool(doc.get("compositions")),
-        "has_vulnerabilities": bool(doc.get("vulnerabilities")),
-        "vulnerability_count": len(doc.get("vulnerabilities") or []),
+        "has_vulnerabilities": bool(vulns),
+        "vulnerability_count": len(vulns),
+        "vuln_by_severity": dict(sorted(sev.items())),
+        "vuln_with_score": sum(
+            1 for v in vulns if any(r.get("score") is not None for r in (v.get("ratings") or []))
+        ),
+        "vuln_with_recommendation": sum(1 for v in vulns if v.get("recommendation")),
+        "vuln_with_description": sum(1 for v in vulns if v.get("description")),
+        "vuln_with_affects": sum(1 for v in vulns if v.get("affects")),
+        "vuln_with_advisories": sum(1 for v in vulns if v.get("advisories")),
+        "vuln_with_source": sum(1 for v in vulns if v.get("source")),
     }
 
 
@@ -200,6 +241,7 @@ def spdx_metrics(doc: dict) -> dict[str, Any]:
         "has_annotations": bool(doc.get("annotations")),
         "has_files": bool(doc.get("files")),
         "file_count": len(doc.get("files") or []),
+        "has_external_document_refs": bool(doc.get("externalDocumentRefs")),
     }
 
 
@@ -213,6 +255,7 @@ def trivy_vuln_metrics(doc: dict) -> dict[str, Any]:
     return {
         "result_count": len(results),
         "vuln_count": len(vulns),
+        "is_empty": len(vulns) == 0,
         "unique_vuln_ids": len({v.get("VulnerabilityID") for v in vulns}),
         "by_severity": dict(sorted(sev.items())),
         "with_cvss": sum(1 for v in vulns if v.get("CVSS")),
@@ -221,6 +264,8 @@ def trivy_vuln_metrics(doc: dict) -> dict[str, Any]:
         "with_description": sum(1 for v in vulns if v.get("Description")),
         "with_cwe": sum(1 for v in vulns if v.get("CweIDs")),
         "with_published_date": sum(1 for v in vulns if v.get("PublishedDate")),
+        "with_title": sum(1 for v in vulns if v.get("Title")),
+        "with_pkg_name": sum(1 for v in vulns if v.get("PkgName")),
     }
 
 
@@ -237,17 +282,41 @@ def main() -> int:
         choices=["source-tree", "binary", "image"],
         help="制品类别，决定该次采集归入哪一维度",
     )
-    ap.add_argument("--target", required=True, help="要扫描的路径")
+    ap.add_argument("--target", required=True, help="Syft 要扫描的路径（可为单文件）")
+    ap.add_argument(
+        "--trivy-target",
+        default=None,
+        help="Trivy 要扫描的路径，默认与 --target 相同。"
+        "rootfs 模式必须是目录（二进制分析只在 rootfs 下启用）",
+    )
+    ap.add_argument(
+        "--trivy-mode",
+        default="fs",
+        help="逗号分隔的 Trivy 子命令，可选 fs / rootfs，默认 fs。"
+        "binary 类建议 fs,rootfs 两种都跑",
+    )
+    ap.add_argument(
+        "--chain",
+        action="store_true",
+        help="额外执行 `trivy sbom <syft 的 CDX>`，测量串联补漏洞的能力",
+    )
     ap.add_argument("--out", required=True, help="输出目录")
     ap.add_argument("--timeout", type=int, default=900)
     ap.add_argument(
         "--skip-trivy-vuln",
         action="store_true",
-        help="跳过 Trivy 漏洞扫描（无网络或不需要时）",
+        help="跳过 Trivy 原生漏洞扫描（无网络或不需要时）",
     )
     args = ap.parse_args()
 
     target = Path(args.target).resolve()
+    trivy_target = Path(args.trivy_target).resolve() if args.trivy_target else target
+    modes = [m.strip() for m in args.trivy_mode.split(",") if m.strip()]
+    bad = [m for m in modes if m not in ("fs", "rootfs")]
+    if bad:
+        print(f"::error::--trivy-mode 只接受 fs / rootfs，收到 {bad}", file=sys.stderr)
+        return 2
+
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -263,9 +332,15 @@ def main() -> int:
         "artifact_class": args.artifact_class,
         "target": str(target),
         "target_kind": target_kind,
+        "trivy_target": str(trivy_target),
+        "trivy_modes": modes,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "syft": {"version": tool_version("syft"), "ok": False},
-        "trivy": {"version": tool_version("trivy", ["--version"]), "ok": False},
+        "trivy": {
+            "version": tool_version("trivy", ["--version"]),
+            "modes": {},
+            "ok": False,
+        },
         "files": [],
     }
 
@@ -299,57 +374,136 @@ def main() -> int:
     else:
         metrics["syft"]["spdx_error"] = err
 
-    # ---- Trivy：SBOM（CDX）----
-    tcdx_p = out / "trivy.cdx.json"
-    r = run(
-        [
-            "trivy",
-            "fs",
-            "--quiet",
-            "--scanners",
-            "vuln,license",
-            "--format",
-            "cyclonedx",
-            "--output",
-            str(tcdx_p),
-            str(target),
-        ],
-        timeout=args.timeout,
-    )
-    metrics["trivy"]["run"] = r
-    metrics["trivy"]["ok"] = r["ok"]
-
-    doc, err = load_json(tcdx_p)
-    if doc is not None:
-        metrics["trivy"]["cyclonedx"] = cdx_metrics(doc)
-        metrics["trivy"]["empty"] = metrics["trivy"]["cyclonedx"]["is_empty"]
-    else:
-        metrics["trivy"]["cyclonedx_error"] = err
-
-    # ---- Trivy：漏洞报告 ----
-    if not args.skip_trivy_vuln:
-        tv_p = out / "trivy.vuln.json"
+    # ---- Trivy：按模式逐个跑 SBOM ----
+    for mode in modes:
+        mt = trivy_target
+        if mode == "rootfs" and not mt.is_dir():
+            mt = mt.parent
+            print(
+                f"::warning::rootfs 需要目录，目标为文件，改用其父目录 {mt}",
+                file=sys.stderr,
+            )
+        outp = out / f"trivy.{mode}.cdx.json"
         r = run(
             [
                 "trivy",
-                "fs",
+                mode,
+                "--quiet",
+                "--scanners",
+                "vuln,license",
+                "--format",
+                "cyclonedx",
+                "--output",
+                str(outp),
+                str(mt),
+            ],
+            timeout=args.timeout,
+        )
+        block: dict[str, Any] = {"run": r, "scan_path": str(mt)}
+        doc, err = load_json(outp)
+        if doc is not None:
+            block["cyclonedx"] = cdx_metrics(doc)
+            block["empty"] = block["cyclonedx"]["is_empty"]
+        else:
+            block["cyclonedx_error"] = err
+        metrics["trivy"]["modes"][mode] = block
+        if r["ok"]:
+            metrics["trivy"]["ok"] = True
+
+    # ---- Trivy：原生漏洞报告（按模式分别跑）----
+    # 不能按"目标是目录就 rootfs"这种启发式来选：源码树是目录，但 rootfs 在它
+    # 上面只能找到 OS 包，实测漏洞数从 13 掉到 0。模式必须与 CDX 采集保持一致。
+    if not args.skip_trivy_vuln:
+        metrics["trivy"]["vuln"] = {}
+        for mode in modes:
+            mt = trivy_target
+            if mode == "rootfs" and not mt.is_dir():
+                mt = mt.parent
+            tv_p = out / f"trivy.{mode}.vuln.json"
+            r = run(
+                [
+                    "trivy",
+                    mode,
+                    "--quiet",
+                    "--scanners",
+                    "vuln",
+                    "--format",
+                    "json",
+                    "--output",
+                    str(tv_p),
+                    str(mt),
+                ],
+                timeout=args.timeout,
+            )
+            vblock: dict[str, Any] = {"run": r, "scan_path": str(mt)}
+            doc, err = load_json(tv_p)
+            if doc is not None:
+                vblock["metrics"] = trivy_vuln_metrics(doc)
+            else:
+                vblock["metrics_error"] = err
+            metrics["trivy"]["vuln"][mode] = vblock
+
+    # ---- 串联：Trivy 消费 Syft 的 CDX ----
+    if args.chain and cdx_p.exists():
+        ch_p = out / "trivy.chain.cdx.json"
+        r = run(
+            [
+                "trivy",
+                "sbom",
                 "--quiet",
                 "--scanners",
                 "vuln",
                 "--format",
-                "json",
+                "cyclonedx",
                 "--output",
-                str(tv_p),
-                str(target),
+                str(ch_p),
+                str(cdx_p),
             ],
             timeout=args.timeout,
         )
-        metrics["trivy"]["vuln_run"] = r
-        doc, err = load_json(tv_p)
+        chain: dict[str, Any] = {"run": r}
+        doc, err = load_json(ch_p)
         if doc is not None:
-            metrics["trivy"]["vuln"] = trivy_vuln_metrics(doc)
+            chain["cyclonedx"] = cdx_metrics(doc)
+            chain["empty"] = chain["cyclonedx"]["is_empty"]
         else:
-            metrics["trivy"]["vuln_error"] = err
+            chain["cyclonedx_error"] = err
+        metrics["trivy"]["chain"] = chain
+
+    # ---- 控制台摘要 ----
+    sc = metrics["syft"].get("cyclonedx") or {}
+    parts = [
+        f"syft={metrics['syft']['version']} cdx={sc.get('spec_version')} "
+        f"comp={sc.get('component_count')} edges={sc.get('dependency_edges')}"
+    ]
+    for mode in modes:
+        b = metrics["trivy"]["modes"].get(mode) or {}
+        c = b.get("cyclonedx") or {}
+        parts.append(
+            f"trivy[{mode}]={c.get('spec_version')} comp={c.get('component_count')} "
+            f"vuln={c.get('vulnerability_count')}"
+        )
+    ch = dig(metrics, ("trivy", "chain", "cyclonedx")) or {}
+    if ch:
+        parts.append(f"chain comp={ch.get('component_count')} vuln={ch.get('vulnerability_count')}")
+    print(f"[{args.id}/{args.artifact_class}] " + " | ".join(parts))
+
+    # 空结果必须显式告警。实测 Trivy 用 fs 扫二进制时 exit_code=0、JSON 合法、
+    # components=[] —— 只看退出码会把它记成"支持"，这是测量污染。
+    empties: list[str] = []
+    if sc.get("is_empty"):
+        empties.append("syft")
+    for mode in modes:
+        b = metrics["trivy"]["modes"].get(mode) or {}
+        if (b.get("cyclonedx") or {}).get("is_empty"):
+            empties.append(f"trivy[{mode}]")
+    for name in empties:
+        print(
+            f"::warning::{args.id}/{args.artifact_class}: {name} 返回 0 个组件，"
+            "需在编码阶段判为『该工具对该制品类别无产出』而非『不支持字段』"
+        )
+    if empties:
+        metrics["empty_results"] = empties
 
     # ---- 产物指纹 ----
     for p in sorted(out.glob("*")):
@@ -362,33 +516,11 @@ def main() -> int:
                 }
             )
 
-    # ---- 控制台摘要 ----
-    sc = metrics["syft"].get("cyclonedx") or {}
-    tc = metrics["trivy"].get("cyclonedx") or {}
-    print(
-        f"[{args.id}/{args.artifact_class}] "
-        f"syft={metrics['syft']['version']} cdx={sc.get('spec_version')} "
-        f"comp={sc.get('component_count')} edges={sc.get('dependency_edges')} | "
-        f"trivy={metrics['trivy']['version']} cdx={tc.get('spec_version')} "
-        f"comp={tc.get('component_count')}"
-    )
-
-    # 空结果必须显式告警。实测 Trivy 扫独立二进制时 exit_code=0、JSON 合法、
-    # components=[] —— 只看退出码会把它记成"支持"，这是测量污染。
-    for tool, block in (("syft", sc), ("trivy", tc)):
-        if block and block.get("is_empty"):
-            print(
-                f"::warning::{args.id}/{args.artifact_class}: {tool} 返回 0 个组件"
-                f"（exit_code={metrics[tool]['run'].get('exit_code')}），"
-                "需在编码阶段判为『该工具对该制品类别无产出』而非『不支持字段』"
-            )
-            metrics.setdefault("empty_results", []).append(tool)
-
     (out / "metrics.json").write_text(
         json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
-    # 只要有一个工具完全失败，就以非零退出码标记该任务，便于 workflow 汇总
+    # 只要两个工具都完全失败，就以非零退出码标记该任务，便于 workflow 汇总
     if not metrics["syft"]["ok"] and not metrics["trivy"]["ok"]:
         print("::error::Syft 与 Trivy 均未产出结果", file=sys.stderr)
         return 3

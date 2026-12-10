@@ -108,7 +108,8 @@ jobs:
         run: |
           python _bench/scripts/capture_sbom.py \
             --id "$AID" --class source-tree \
-            --target src --out "sbom/$AID/source-tree"
+            --target src --trivy-target src --trivy-mode fs,rootfs --chain \
+            --out "sbom/$AID/source-tree"
 
       - name: 安装 JDK
         if: matrix.ecosystem == 'java'
@@ -178,6 +179,8 @@ jobs:
           fi
 
       # ---- 构建后：二进制制品 ----
+      # Syft 扫单文件（能解包 tgz/whl/jar），Trivy 的二进制分析只在 rootfs 下
+      # 启用（实测 fs 对同一二进制返回 0 组件），所以两种模式都跑、分开记。
       - name: 采集二进制 SBOM
         env:
           AID: ${{ matrix.id }}
@@ -187,17 +190,17 @@ jobs:
           syft version
           trivy --version
 
-          # 单文件制品直接扫文件本身（Syft 会解包 tgz/whl/jar），
-          # 多文件时才退回扫目录，避免"扫了个空壳目录"。
           BIN_TARGET="dist"
           n=$(ls -1 dist | wc -l)
           if [ "$n" -eq 1 ]; then
             BIN_TARGET="dist/$(ls -1 dist | head -1)"
           fi
-          echo "--- binary ($BIN_TARGET) ---"
+          echo "--- binary syft=$BIN_TARGET trivy=dist ---"
           python _bench/scripts/capture_sbom.py \
             --id "$AID" --class binary \
-            --target "$BIN_TARGET" --out "sbom/$AID/binary"
+            --target "$BIN_TARGET" --trivy-target dist \
+            --trivy-mode fs,rootfs --chain \
+            --out "sbom/$AID/binary"
 
       # 构建失败也要把已采到的源码树数据带出去，否则失败样本会从统计里消失，
       # 造成"只统计成功的制品"的选择性偏差。
