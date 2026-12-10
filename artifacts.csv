@@ -1,0 +1,11 @@
+﻿id,ecosystem,toolchain,version,repo,ref,build_cmd,artifact_glob
+java-maven-commons-lang,java,maven,17,apache/commons-lang,,mvn -B -q -DskipTests package,target/*.jar
+java-gradle-mockito,java,gradle,21,mockito/mockito,,chmod +x gradlew && ./gradlew --no-daemon -q :mockito-core:jar -x test,mockito-core/build/libs/*.jar
+node-express,node,npm,20,expressjs/express,,npm install --no-audit --no-fund --loglevel=error && npm pack,*.tgz
+node-lodash,node,npm,20,lodash/lodash,,npm install --no-audit --no-fund --loglevel=error && npm pack,*.tgz
+python-requests,python,pip,3.12,psf/requests,,python -m pip install -q build && python -m build --wheel --outdir dist,dist/*.whl
+python-flask,python,pip,3.12,pallets/flask,,python -m pip install -q build && python -m build --wheel --outdir dist,dist/*.whl
+go-cobra,go,go,1.23,spf13/cobra,,mkdir -p dist && go mod download && go test -c -o dist/cobra.test .,dist/*.test
+go-gin,go,go,1.23,gin-gonic/gin,,mkdir -p dist && go mod download && go test -c -o dist/gin.test .,dist/*.test
+rust-ripgrep,rust,cargo,stable,BurntSushi/ripgrep,,cargo build --release --locked,target/release/rg
+dotnet-newtonsoft,dotnet,dotnet,8.0.x,JamesNK/Newtonsoft.Json,,dotnet build Src/Newtonsoft.Json/Newtonsoft.Json.csproj -c Release -f netstandard2.0 --nologo,Src/Newtonsoft.Json/bin/Release/netstandard2.0/Newtonsoft.Json.dll

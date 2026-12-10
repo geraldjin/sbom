@@ -1,0 +1,13 @@
+# 采集产物
+collected/
+out/
+sbom/
+dist/
+*.log
+
+# 工具本地副本
+tools/
+
+# Python
+__pycache__/
+*.pyc

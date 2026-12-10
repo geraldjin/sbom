@@ -1,0 +1,238 @@
+name: sbom-bench
+
+# 六生态制品构建 + SBOM 采集
+#
+# 设计原则
+#  1. 构建与采集分离。build 只负责产出真实制品，capture 只负责用锁定版本的工具
+#     采集。这样任何一次数据异常都能定位到"是构建坏了"还是"是工具变了"。
+#  2. 版本全部锁死（见 bench/artifacts.csv 与下方 env）。标准 runner 是干净环境，
+#     不缓存依赖，保证同 commit 重跑可复现。
+#  3. 每个制品采两次：source-tree 与 binary。冒烟测试已证明工具供给能力随制品
+#     类别变化（同一 Syft 扫源码 300 条依赖边、扫二进制 1 条），只采一次会把
+#     这个维度抹掉。
+
+on:
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: "逗号分隔的制品 id，留空=全部（例：node-express,go-gin）"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "artifacts.csv"
+      - "scripts/**"
+      - ".github/workflows/build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sbom-bench-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  SYFT_VERSION: "v1.57.2"
+  TRIVY_VERSION: "v0.77.0"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  # ---------------------------------------------------------------- plan
+  plan:
+    name: 生成矩阵
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      count: ${{ steps.m.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 解析 artifacts.csv
+        id: m
+        env:
+          BENCH_FILTER: ${{ inputs.filter }}
+        run: python scripts/make_matrix.py artifacts.csv
+
+  # --------------------------------------------------------------- build
+  build:
+    name: ${{ matrix.id }}
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: 检出目标仓库
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repo }}
+          ref: ${{ matrix.ref }}
+          path: src
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 检出 bench 脚本
+        uses: actions/checkout@v4
+        with:
+          path: _bench
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 安装 JDK
+        if: matrix.ecosystem == 'java'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.version }}
+
+      - name: 安装 Node
+        if: matrix.ecosystem == 'node'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.version }}
+
+      - name: 安装 Python
+        if: matrix.ecosystem == 'python'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.version }}
+
+      - name: 安装 Go
+        if: matrix.ecosystem == 'go'
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.version }}
+          cache: false
+
+      - name: 安装 Rust
+        if: matrix.ecosystem == 'rust'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ matrix.version }}
+
+      - name: 安装 .NET
+        if: matrix.ecosystem == 'dotnet'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ matrix.version }}
+
+      - name: 构建
+        working-directory: src
+        env:
+          BUILD_CMD: ${{ matrix.build_cmd }}
+        run: |
+          set -o pipefail
+          echo "+ $BUILD_CMD"
+          bash -c "$BUILD_CMD" 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: 收集制品
+        working-directory: src
+        env:
+          PATTERN: ${{ matrix.artifact_glob }}
+        run: |
+          shopt -s nullglob globstar
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          n=0
+          for f in $PATTERN; do
+            if [ -f "$f" ]; then
+              cp -v "$f" "$GITHUB_WORKSPACE/dist/" && n=$((n+1))
+            fi
+          done
+          echo "命中 $n 个文件，模式：$PATTERN"
+          if [ "$n" -eq 0 ]; then
+            echo "::error::未匹配到任何制品（模式 $PATTERN），构建可能静默失败"
+            exit 1
+          fi
+
+      - name: 安装 Syft ${{ env.SYFT_VERSION }}
+        uses: anchore/sbom-action/download-syft@v0
+        with:
+          syft-version: ${{ env.SYFT_VERSION }}
+
+      - name: 安装 Trivy ${{ env.TRIVY_VERSION }}
+        uses: aquasecurity/setup-trivy@v0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          cache: true
+
+      - name: 采集 SBOM
+        env:
+          AID: ${{ matrix.id }}
+        run: |
+          set -euo pipefail
+          echo "--- 工具版本 ---"
+          syft version
+          trivy --version
+
+          echo "--- source-tree ---"
+          python _bench/scripts/capture_sbom.py \
+            --id "$AID" --class source-tree --target src --out "sbom/$AID/source-tree"
+
+          # 单文件制品直接扫文件本身（Syft 会解包 tgz/whl/jar），
+          # 多文件时才退回扫目录，避免"扫了个空壳目录"。
+          BIN_TARGET="dist"
+          n=$(ls -1 dist | wc -l)
+          if [ "$n" -eq 1 ]; then
+            BIN_TARGET="dist/$(ls -1 dist | head -1)"
+          fi
+          echo "--- binary ($BIN_TARGET) ---"
+          python _bench/scripts/capture_sbom.py \
+            --id "$AID" --class binary --target "$BIN_TARGET" --out "sbom/$AID/binary"
+
+      - name: 上传采集结果
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ matrix.id }}
+          path: |
+            sbom/
+            build.log
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 6
+
+  # ------------------------------------------------------------- publish
+  publish:
+    name: 汇总清单
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 下载全部采集结果
+        uses: actions/download-artifact@v4
+        with:
+          path: collected
+          pattern: sbom-*
+          merge-multiple: false
+
+      - name: 生成清单
+        run: python scripts/build_manifest.py collected out artifacts.csv
+
+      - name: 结果摘要
+        run: |
+          {
+            echo "### SBOM 采集结果"
+            echo
+            cat out/summary.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上传清单
+        uses: actions/upload-artifact@v4
+        with:
+          name: manifest
+          path: out/
+          if-no-files-found: error
+          retention-days: 90
