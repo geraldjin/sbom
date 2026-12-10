@@ -83,6 +83,57 @@ MANIFEST_FILES = (
     "Directory.Packages.props",
 )
 
+# 锁文件单独列出。F8 的受控实验表明：依赖能不能被解析出来，分水岭是**有没有
+# 锁文件**，而不是有没有 manifest。npm 侧 0→65、pypi 侧 0→79，两个工具一致。
+# 因此 `has_lockfile` 必须成为采集时的一等字段，否则 P3 分析时只能靠人眼
+# 翻目录，且无法在统计上把"制品本身没依赖"与"工具解析不了"分开。
+LOCKFILES = (
+    # node
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    # python
+    "poetry.lock",
+    "Pipfile.lock",
+    "uv.lock",
+    "pdm.lock",
+    # java
+    "gradle.lockfile",
+    # go
+    "go.sum",
+    # rust
+    "Cargo.lock",
+    # dotnet
+    "packages.lock.json",
+)
+
+
+def detect_lockfiles(root: Path) -> list[str]:
+    """列出目标目录里存在的锁文件（查两层，与 detect_manifests 同口径）。
+
+    注意 `go.sum` 与 `Cargo.lock` 都算锁文件：它们钉住了具体版本与哈希，
+    是 Go / Rust 依赖可解析的实际依据。`Directory.Packages.props` 只是
+    集中版本声明，不含解析结果，故不计入。
+    """
+    base = root if root.is_dir() else root.parent
+    dirs = [base]
+    try:
+        dirs += [d for d in base.iterdir() if d.is_dir() and not d.name.startswith(".")][:6]
+    except OSError:
+        pass
+
+    found: list[str] = []
+    for d in dirs:
+        try:
+            names = {p.name for p in d.iterdir() if p.is_file()}
+        except OSError:
+            continue
+        for f in LOCKFILES:
+            if f in names and f not in found:
+                found.append(f)
+    return found
+
 
 def detect_manifests(root: Path) -> list[str]:
     """列出目标目录里存在的清单文件。
@@ -489,6 +540,8 @@ def main() -> int:
         "trivy_modes": modes,
         "manifests": detect_manifests(target),
         "trivy_manifests": detect_manifests(trivy_target),
+        "lockfiles": detect_lockfiles(target),
+        "has_lockfile": bool(detect_lockfiles(target)),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "syft": {"version": tool_version("syft"), "ok": False},
         "trivy": {
@@ -633,6 +686,7 @@ def main() -> int:
             metrics["unpacked"]["applied"] = True
             metrics["unpacked"]["path"] = str(d)
             metrics["unpacked"]["manifests"] = detect_manifests(d)
+            metrics["unpacked"]["lockfiles"] = detect_lockfiles(d)
 
             us_p = out / "syft.unpacked.cdx.json"
             r = run(["syft", f"dir:{d}", "-q", "-o", f"cyclonedx-json={us_p}"], timeout=args.timeout)

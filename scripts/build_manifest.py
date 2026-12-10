@@ -79,6 +79,11 @@ def flatten(m: dict[str, Any]) -> dict[str, Any]:
         "trivy_ok": dig(m, ("trivy", "ok")),
         "empty_results": ";".join(m.get("empty_results") or []),
         "manifests": _manifests(m),
+        # F8 的核心维度：依赖能否被解析，分水岭是锁文件而不是 manifest。
+        # 必须单独成列，否则 P3 无法把"制品本身零依赖"与"工具解析不了"分开。
+        "has_lockfile": bool(m.get("has_lockfile")),
+        "lockfiles": ";".join(m.get("lockfiles") or []) or "无",
+        "unpacked_has_lockfile": bool(dig(m, ("unpacked", "lockfiles"))),
     }
     for prefix, path in BLOCKS:
         block = dig(m, path) or {}
@@ -225,6 +230,9 @@ def main() -> int:
         "trivy_duration_s",
         "empty_results",
         "manifests",
+        "has_lockfile",
+        "lockfiles",
+        "unpacked_has_lockfile",
         "generated_at",
     ]
     seen = set(head)
