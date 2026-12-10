@@ -199,7 +199,7 @@ jobs:
           python _bench/scripts/capture_sbom.py \
             --id "$AID" --class binary \
             --target "$BIN_TARGET" --trivy-target dist \
-            --trivy-mode fs,rootfs --chain \
+            --trivy-mode fs,rootfs --chain --unpack \
             --out "sbom/$AID/binary"
 
       # 构建失败也要把已采到的源码树数据带出去，否则失败样本会从统计里消失，

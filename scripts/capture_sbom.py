@@ -49,6 +49,102 @@ from typing import Any
 STDERR_TAIL = 1500  # 字符
 VER_RE = re.compile(r"v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.\-]+)?)")
 
+# 各生态的"清单文件"。记录它们的存在与否，是为了让"工具扫不出东西"能被区分成
+# 两种完全不同的原因：工具不支持该生态，还是目标本身没有可解析的清单。
+# 实测 npm 生态必须依赖锁文件——express 的 package.json 有 28 条依赖，Syft 一条
+# 都没识别；换成有 package-lock.json 的仓库才有产出。
+MANIFEST_FILES = (
+    # node
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "package.json",
+    # python
+    "requirements.txt",
+    "poetry.lock",
+    "Pipfile.lock",
+    "pyproject.toml",
+    "setup.py",
+    "setup.cfg",
+    # java
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "gradle.lockfile",
+    # go
+    "go.mod",
+    "go.sum",
+    # rust
+    "Cargo.lock",
+    "Cargo.toml",
+    # dotnet
+    "packages.lock.json",
+    "Directory.Packages.props",
+)
+
+
+def detect_manifests(root: Path) -> list[str]:
+    """列出目标目录里存在的清单文件。
+
+    查两层：npm 的 tarball 解包后内容在 `package/` 子目录下，只查一层会漏掉
+    子目录里的清单文件，进而把"包里有清单"误判成"没有"。
+
+    实测提醒：`npm pack` 产出的 tarball **只含 package.json，不含锁文件**。
+    所以 node 制品这里会显示 `package.json`，但依赖仍然解析为 0——看到清单
+    文件不等于依赖能出来，这两件事必须分开判断（见报告 F8）。
+    """
+    base = root if root.is_dir() else root.parent
+    dirs = [base]
+    try:
+        dirs += [d for d in base.iterdir() if d.is_dir() and not d.name.startswith(".")][:6]
+    except OSError:
+        pass
+
+    found: list[str] = []
+    for d in dirs:
+        try:
+            names = {p.name for p in d.iterdir() if p.is_file()}
+        except OSError:
+            continue
+        for m in MANIFEST_FILES:
+            if m in names and m not in found:
+                found.append(m)
+        if any(n.endswith(".csproj") for n in names) and "*.csproj" not in found:
+            found.append("*.csproj")
+    return found
+
+
+# Syft 对不同归档格式的支持面并不一致：实测能自动解包 .tgz，但不能解包 .whl。
+# 不显式解包就会把"工具没拆包"记成"制品无供给"。
+ARCHIVE_EXT = (".whl", ".zip", ".jar", ".nupkg", ".tgz", ".tar.gz", ".tar")
+
+
+def maybe_unpack(p: Path, dest: Path) -> Path | None:
+    """把归档解到 dest。不是归档或解包失败返回 None。"""
+    name = p.name.lower()
+    if not p.is_file() or not any(name.endswith(e) for e in ARCHIVE_EXT):
+        return None
+    dest.mkdir(parents=True, exist_ok=True)
+    try:
+        if name.endswith((".zip", ".whl", ".jar", ".nupkg")):
+            import zipfile
+
+            with zipfile.ZipFile(p) as z:
+                z.extractall(dest)
+        else:
+            import tarfile
+
+            with tarfile.open(p) as t:
+                try:
+                    t.extractall(dest, filter="data")  # py>=3.12
+                except TypeError:
+                    t.extractall(dest)
+        return dest
+    except Exception as e:  # noqa: BLE001
+        print(f"::warning::解包失败 {p}: {e}", file=sys.stderr)
+        return None
+
 
 # --------------------------------------------------------------------------
 # 通用
@@ -165,10 +261,61 @@ def cdx_metrics(doc: dict) -> dict[str, Any]:
             return len(v) > 0
         return v not in (None, "")
 
+    # 组件类型必须拆开看。实测解包一个 wheel 后 Syft 报 27 个组件，其中 26 个是
+    # type=file 的单个源文件，真正的依赖只有 1 个（包自身）。若不拆类型，
+    # component_count 会随文件数膨胀，和依赖数量完全不是一回事。
+    def scheme(c: dict) -> str:
+        """取 purl 的 type 段：pkg:npm/lodash@4.17.21 -> npm。"""
+        purl = c.get("purl") or ""
+        if not purl.startswith("pkg:"):
+            return ""
+        return purl[4:].split("/")[0].split("@")[0]
+
+    types: dict[str, int] = {}
+    schemes: dict[str, int] = {}
+    for c in comps:
+        t = c.get("type") or "unknown"
+        types[t] = types.get(t, 0) + 1
+        s = scheme(c)
+        if s:
+            schemes[s] = schemes.get(s, 0) + 1
+    non_file = sum(1 for c in comps if (c.get("type") or "") != "file")
+
+    # 噪声有两类，判定依据完全不同，必须分别拦：
+    #  1) type=file：Syft 把制品里的单个源文件当组件报，数量随文件数膨胀；
+    #  2) purl scheme=github：Syft 会扫描 .github/workflows/*.yml，把工作流里
+    #     引用的 action（actions/checkout 等）当成组件报。这些在 CycloneDX 里
+    #     type 写的是 library、purl 是 pkg:github/...，**光按 type 过滤拦不住**。
+    #     lodash 的 npm tarball 因此虚报 20 个「软件组件」，实际 npm 依赖为 0。
+    #     这一条是 P2.3 冒烟阶段实测踩出来的，见报告 F6。
+    #
+    # 但只按 type 过滤还不够：`trivy sbom <syft.cdx>` 这一步会把 Syft 的
+    # type=file 重写成 type=application，噪声会重新混进来（lodash 串联后
+    # 凭空多出 8 个「软件组件」）。所以再加一条硬判据——**必须带 purl**。
+    # 六生态的真实包（npm/pypi/maven/golang/cargo/nuget）都带 purl，
+    # 而没有 purl 的组件在本研究里一律不算依赖。
+    NOISE_TYPES = {"file", "github-action"}
+    NOISE_SCHEMES = {"github"}
+
+    def is_software(c: dict) -> bool:
+        if (c.get("type") or "") in NOISE_TYPES:
+            return False
+        if not (c.get("purl") or ""):
+            return False
+        return scheme(c) not in NOISE_SCHEMES
+
+    software = sum(1 for c in comps if is_software(c))
+    with_purl = sum(1 for c in comps if c.get("purl"))
+
     return {
         "spec_version": doc.get("specVersion"),
         "bom_format": doc.get("bomFormat"),
         "component_count": len(comps),
+        "component_count_no_file": non_file,
+        "component_count_software": software,
+        "component_count_with_purl": with_purl,
+        "component_types": dict(sorted(types.items())),
+        "purl_schemes": dict(sorted(schemes.items())),
         "is_empty": len(comps) == 0,
         "with_hash": sum(1 for c in comps if has(c, "hashes")),
         "with_license": sum(1 for c in comps if has(c, "licenses")),
@@ -300,6 +447,12 @@ def main() -> int:
         action="store_true",
         help="额外执行 `trivy sbom <syft 的 CDX>`，测量串联补漏洞的能力",
     )
+    ap.add_argument(
+        "--unpack",
+        action="store_true",
+        help="目标是归档（whl/tgz/jar/zip）时，额外解包再扫一次。"
+        "Syft 不会自动解包 .whl，不解包会把 0 组件误记成无供给",
+    )
     ap.add_argument("--out", required=True, help="输出目录")
     ap.add_argument("--timeout", type=int, default=900)
     ap.add_argument(
@@ -334,6 +487,8 @@ def main() -> int:
         "target_kind": target_kind,
         "trivy_target": str(trivy_target),
         "trivy_modes": modes,
+        "manifests": detect_manifests(target),
+        "trivy_manifests": detect_manifests(trivy_target),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "syft": {"version": tool_version("syft"), "ok": False},
         "trivy": {
@@ -470,22 +625,67 @@ def main() -> int:
             chain["cyclonedx_error"] = err
         metrics["trivy"]["chain"] = chain
 
+    # ---- 解包后再扫（针对工具不自动拆包的归档）----
+    if args.unpack:
+        metrics["unpacked"] = {"applied": False}
+        d = maybe_unpack(target, out / "unpacked")
+        if d is not None:
+            metrics["unpacked"]["applied"] = True
+            metrics["unpacked"]["path"] = str(d)
+            metrics["unpacked"]["manifests"] = detect_manifests(d)
+
+            us_p = out / "syft.unpacked.cdx.json"
+            r = run(["syft", f"dir:{d}", "-q", "-o", f"cyclonedx-json={us_p}"], timeout=args.timeout)
+            metrics["unpacked"]["syft_run"] = r
+            doc, err = load_json(us_p)
+            if doc is not None:
+                metrics["unpacked"]["syft_cdx"] = cdx_metrics(doc)
+            else:
+                metrics["unpacked"]["syft_error"] = err
+
+            ut_p = out / "trivy.unpacked.cdx.json"
+            r = run(
+                [
+                    "trivy",
+                    "fs",
+                    "--quiet",
+                    "--scanners",
+                    "vuln,license",
+                    "--format",
+                    "cyclonedx",
+                    "--output",
+                    str(ut_p),
+                    str(d),
+                ],
+                timeout=args.timeout,
+            )
+            metrics["unpacked"]["trivy_run"] = r
+            doc, err = load_json(ut_p)
+            if doc is not None:
+                metrics["unpacked"]["trivy_cdx"] = cdx_metrics(doc)
+            else:
+                metrics["unpacked"]["trivy_error"] = err
+
     # ---- 控制台摘要 ----
     sc = metrics["syft"].get("cyclonedx") or {}
     parts = [
         f"syft={metrics['syft']['version']} cdx={sc.get('spec_version')} "
-        f"comp={sc.get('component_count')} edges={sc.get('dependency_edges')}"
+        f"comp={sc.get('component_count_software')}/{sc.get('component_count')} "
+        f"edges={sc.get('dependency_edges')}"
     ]
     for mode in modes:
         b = metrics["trivy"]["modes"].get(mode) or {}
         c = b.get("cyclonedx") or {}
         parts.append(
-            f"trivy[{mode}]={c.get('spec_version')} comp={c.get('component_count')} "
+            f"trivy[{mode}]={c.get('spec_version')} comp={c.get('component_count_software')}/{c.get('component_count')} "
             f"vuln={c.get('vulnerability_count')}"
         )
     ch = dig(metrics, ("trivy", "chain", "cyclonedx")) or {}
     if ch:
-        parts.append(f"chain comp={ch.get('component_count')} vuln={ch.get('vulnerability_count')}")
+        parts.append(
+            f"chain comp={ch.get('component_count_software')}/{ch.get('component_count')} "
+            f"vuln={ch.get('vulnerability_count')}"
+        )
     print(f"[{args.id}/{args.artifact_class}] " + " | ".join(parts))
 
     # 空结果必须显式告警。实测 Trivy 用 fs 扫二进制时 exit_code=0、JSON 合法、

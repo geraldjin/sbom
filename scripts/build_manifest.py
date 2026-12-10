@@ -29,6 +29,8 @@ BLOCKS: list[tuple[str, tuple[str, ...]]] = [
     ("trivy.chain", ("trivy", "chain", "cyclonedx")),
     ("trivy.vuln.fs", ("trivy", "vuln", "fs", "metrics")),
     ("trivy.vuln.rootfs", ("trivy", "vuln", "rootfs", "metrics")),
+    ("syft.unpacked", ("unpacked", "syft_cdx")),
+    ("trivy.unpacked", ("unpacked", "trivy_cdx")),
 ]
 
 
@@ -48,6 +50,23 @@ def load_meta(csv_path: Path) -> dict[str, dict[str, str]]:
         return {(r.get("id") or "").strip(): r for r in csv.DictReader(f)}
 
 
+def _manifests(m: dict[str, Any]) -> str:
+    """把目标自身与解包后的清单文件合并显示。
+
+    二进制制品的清单文件通常"藏"在归档内部，只查归档文件本身会显示"无"，
+    从而误导成"该制品没有可解析清单"。解包后的发现必须一起露出。
+
+    注意：npm 的 `npm pack` tarball 只含 package.json，**从不含锁文件**。
+    因此 node 制品解包后能看到 package.json，但依赖仍然解析为 0——这两件事
+    要分开看，不能因为"看到 package.json 了"就以为依赖能出来。
+    """
+    own = list(m.get("manifests") or [])
+    un = list(dig(m, ("unpacked", "manifests")) or [])
+    extra = [x for x in un if x not in own]
+    parts = own + ([f"解包:{','.join(extra)}"] if extra else [])
+    return ";".join(parts) if parts else "无"
+
+
 def flatten(m: dict[str, Any]) -> dict[str, Any]:
     row: dict[str, Any] = {
         "artifact_id": m.get("artifact_id"),
@@ -59,6 +78,7 @@ def flatten(m: dict[str, Any]) -> dict[str, Any]:
         "syft_ok": dig(m, ("syft", "ok")),
         "trivy_ok": dig(m, ("trivy", "ok")),
         "empty_results": ";".join(m.get("empty_results") or []),
+        "manifests": _manifests(m),
     }
     for prefix, path in BLOCKS:
         block = dig(m, path) or {}
@@ -121,15 +141,15 @@ def gap_rows(wide: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     rows = []
     for r in wide:
-        # 只比同类量：组件数 vs 组件数、包数 vs 包数。把漏洞数和组件数放进
-        # 同一张表会得出"13 > 4 所以漏洞路径更好"这种无意义的结论。
+        # 只比同类量：一律用 component_count_software。
+        # 不做回退——若某路径缺这个字段就跳过它，绝不用 component_count 顶替。
+        # component_count 含 type=file 的源文件和 pkg:github 的 CI action，
+        # 和"依赖数"不是一回事，混进同一张表会得出"路径 A 更好"的错误结论。
         cells: dict[str, int] = {}
         for prefix, _ in BLOCKS:
-            for key in ("component_count", "package_count"):
-                v = r.get(f"{prefix}.{key}")
-                if v is not None:
-                    cells[prefix] = v
-                    break
+            v = r.get(f"{prefix}.component_count_software")
+            if v is not None:
+                cells[prefix] = v
         if not cells:
             continue
         top = max(cells.values())
@@ -204,6 +224,7 @@ def main() -> int:
         "syft_duration_s",
         "trivy_duration_s",
         "empty_results",
+        "manifests",
         "generated_at",
     ]
     seen = set(head)
@@ -255,8 +276,8 @@ def main() -> int:
         "",
         f"共 {len(wide)} 条 (制品 × 类别) 记录，来自 {len(files)} 个 metrics.json。",
         "",
-        "| 制品 | 类别 | 生态 | Syft CDX | 组件 | 哈希 | 依赖边 | Trivy fs | Trivy rootfs | 串联 |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| 制品 | 类别 | 生态 | 清单文件 | Syft CDX | 软件组件 | 哈希 | 依赖边 | Trivy fs | Trivy rootfs | 串联 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
 
     def n(r: dict[str, Any], k: str) -> str:
@@ -265,17 +286,18 @@ def main() -> int:
 
     for r in wide:
         lines.append(
-            "| {id} | {cls} | {eco} | {sv} | {cc} | {wh} | {de} | {fs} | {rf} | {ch} |".format(
+            "| {id} | {cls} | {eco} | {mf} | {sv} | {cc} | {wh} | {de} | {fs} | {rf} | {ch} |".format(
                 id=r.get("artifact_id"),
                 cls=r.get("artifact_class"),
                 eco=r.get("ecosystem") or "-",
+                mf=(r.get("manifests") or "**无**"),
                 sv=r.get("syft.cdx.spec_version") or "-",
-                cc=n(r, "syft.cdx.component_count"),
+                cc=n(r, "syft.cdx.component_count_software"),
                 wh=n(r, "syft.cdx.with_hash"),
                 de=n(r, "syft.cdx.dependency_edges"),
-                fs=n(r, "trivy.fs.component_count"),
-                rf=n(r, "trivy.rootfs.component_count"),
-                ch=n(r, "trivy.chain.component_count"),
+                fs=n(r, "trivy.fs.component_count_software"),
+                rf=n(r, "trivy.rootfs.component_count_software"),
+                ch=n(r, "trivy.chain.component_count_software"),
             )
         )
 
