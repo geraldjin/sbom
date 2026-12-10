@@ -121,6 +121,7 @@ def main() -> int:
         row["ecosystem"] = (info.get("ecosystem") or "").strip()
         row["toolchain"] = (info.get("toolchain") or "").strip()
         row["repo"] = (info.get("repo") or "").strip()
+        row["commit"] = (info.get("ref") or "").strip()
         wide.append(row)
         long.extend(long_rows(m))
 
@@ -135,6 +136,7 @@ def main() -> int:
         "ecosystem",
         "toolchain",
         "repo",
+        "commit",
         "target_kind",
         "syft_version",
         "trivy_version",

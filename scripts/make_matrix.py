@@ -13,8 +13,11 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import sys
 from pathlib import Path
+
+SHA_RE = re.compile(r"[0-9a-f]{40}")
 
 FIELDS = (
     "id",
@@ -63,6 +66,7 @@ def main() -> int:
         tc = (r.get("toolchain") or "").strip().lower()
         ver = (r.get("version") or "").strip()
         repo = (r.get("repo") or "").strip()
+        ref = (r.get("ref") or "").strip()
         glob = (r.get("artifact_glob") or "").strip()
 
         if filt and rid not in filt:
@@ -82,6 +86,15 @@ def main() -> int:
 
         if repo.count("/") != 1:
             errs.append(f"第 {i} 行：repo 应为 owner/name，实际 {repo!r}")
+
+        # ref 必须是 40 位 commit SHA。用分支名会让"同一份 CSV"在不同时间产出
+        # 不同制品，破坏可复现性——这是实证研究里最常见的隐性失效点。
+        if not SHA_RE.fullmatch(ref):
+            errs.append(
+                f"第 {i} 行：ref 必须是 40 位 commit SHA（当前 {ref!r}），"
+                "不允许用分支名或 tag"
+            )
+
         if not (r.get("build_cmd") or "").strip():
             errs.append(f"第 {i} 行：build_cmd 为空")
         if not glob:
