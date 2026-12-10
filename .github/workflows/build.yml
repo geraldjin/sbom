@@ -5,11 +5,14 @@ name: sbom-bench
 # 设计原则
 #  1. 构建与采集分离。build 只负责产出真实制品，capture 只负责用锁定版本的工具
 #     采集。这样任何一次数据异常都能定位到"是构建坏了"还是"是工具变了"。
-#  2. 版本全部锁死（见 bench/artifacts.csv 与下方 env）。标准 runner 是干净环境，
+#  2. 版本全部锁死（见 artifacts.csv 与下方 env）。标准 runner 是干净环境，
 #     不缓存依赖，保证同 commit 重跑可复现。
-#  3. 每个制品采两次：source-tree 与 binary。冒烟测试已证明工具供给能力随制品
-#     类别变化（同一 Syft 扫源码 300 条依赖边、扫二进制 1 条），只采一次会把
-#     这个维度抹掉。
+#  3. 每个制品采两次，但顺序很关键：
+#       source-tree —— 在构建【之前】采集，代表"未经构建的仓库快照"
+#       binary      —— 构建产物
+#     若在构建之后采源码树，node_modules / target / obj / bin 会混进结果，而
+#     python、java、go 的依赖装在仓库外不受影响 —— 生态之间就不可比了。
+#     这是跨生态对照必须守住的一条线。
 
 on:
   workflow_dispatch:
@@ -86,6 +89,27 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      # 工具要先装好，因为源码树必须在构建前采集
+      - name: 安装 Syft ${{ env.SYFT_VERSION }}
+        uses: anchore/sbom-action/download-syft@v0
+        with:
+          syft-version: ${{ env.SYFT_VERSION }}
+
+      - name: 安装 Trivy ${{ env.TRIVY_VERSION }}
+        uses: aquasecurity/setup-trivy@v0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          cache: true
+
+      # ---- 构建前：源码树（干净快照）----
+      - name: 采集源码树 SBOM
+        env:
+          AID: ${{ matrix.id }}
+        run: |
+          python _bench/scripts/capture_sbom.py \
+            --id "$AID" --class source-tree \
+            --target src --out "sbom/$AID/source-tree"
+
       - name: 安装 JDK
         if: matrix.ecosystem == 'java'
         uses: actions/setup-java@v4
@@ -125,6 +149,7 @@ jobs:
           dotnet-version: ${{ matrix.version }}
 
       - name: 构建
+        id: build
         working-directory: src
         env:
           BUILD_CMD: ${{ matrix.build_cmd }}
@@ -152,18 +177,8 @@ jobs:
             exit 1
           fi
 
-      - name: 安装 Syft ${{ env.SYFT_VERSION }}
-        uses: anchore/sbom-action/download-syft@v0
-        with:
-          syft-version: ${{ env.SYFT_VERSION }}
-
-      - name: 安装 Trivy ${{ env.TRIVY_VERSION }}
-        uses: aquasecurity/setup-trivy@v0
-        with:
-          version: ${{ env.TRIVY_VERSION }}
-          cache: true
-
-      - name: 采集 SBOM
+      # ---- 构建后：二进制制品 ----
+      - name: 采集二进制 SBOM
         env:
           AID: ${{ matrix.id }}
         run: |
@@ -171,10 +186,6 @@ jobs:
           echo "--- 工具版本 ---"
           syft version
           trivy --version
-
-          echo "--- source-tree ---"
-          python _bench/scripts/capture_sbom.py \
-            --id "$AID" --class source-tree --target src --out "sbom/$AID/source-tree"
 
           # 单文件制品直接扫文件本身（Syft 会解包 tgz/whl/jar），
           # 多文件时才退回扫目录，避免"扫了个空壳目录"。
@@ -185,16 +196,20 @@ jobs:
           fi
           echo "--- binary ($BIN_TARGET) ---"
           python _bench/scripts/capture_sbom.py \
-            --id "$AID" --class binary --target "$BIN_TARGET" --out "sbom/$AID/binary"
+            --id "$AID" --class binary \
+            --target "$BIN_TARGET" --out "sbom/$AID/binary"
 
+      # 构建失败也要把已采到的源码树数据带出去，否则失败样本会从统计里消失，
+      # 造成"只统计成功的制品"的选择性偏差。
       - name: 上传采集结果
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: sbom-${{ matrix.id }}
           path: |
             sbom/
             build.log
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
           compression-level: 6
 
