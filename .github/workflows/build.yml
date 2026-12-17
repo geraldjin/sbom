@@ -96,7 +96,7 @@ jobs:
           syft-version: ${{ env.SYFT_VERSION }}
 
       - name: 安装 Trivy ${{ env.TRIVY_VERSION }}
-        uses: aquasecurity/setup-trivy@v0
+        uses: aquasecurity/setup-trivy@v0.3.1
         with:
           version: ${{ env.TRIVY_VERSION }}
           cache: true
