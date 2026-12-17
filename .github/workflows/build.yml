@@ -29,7 +29,7 @@ on:
       - ".github/workflows/build.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: sbom-bench-${{ github.ref }}
@@ -254,3 +254,41 @@ jobs:
           path: out/
           if-no-files-found: error
           retention-days: 90
+
+      # artifact 下载需要登录，把可分析的部分回写到 results 分支，
+      # 本地 `git fetch origin results` 就能拿到。只放 out/ 与各 metrics.json，
+      # 原始 SBOM 留在 artifact 里，避免每次运行都把仓库体积翻倍。
+      - name: 回写结果到 results 分支
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          rm -rf /tmp/results
+          git clone --quiet "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/results
+          cd /tmp/results
+          git checkout --quiet --orphan results
+          git rm -rq --cached . || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -r "${GITHUB_WORKSPACE}/out" ./out
+          python - <<'PY'
+          import os, pathlib, shutil
+          src = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "collected"
+          dst = pathlib.Path("collected")
+          for p in src.rglob("metrics.json"):
+              q = dst / p.relative_to(src)
+              q.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(p, q)
+          PY
+          git add -A
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "chore: run ${{ github.run_number }} (${GITHUB_SHA:0:7})"
+          git push --quiet --force origin results
+
+      - name: 结果位置
+        run: |
+          {
+            echo
+            echo "结果已回写到 \`results\` 分支：\`git fetch origin results && git checkout results\`"
+            echo "原始 SBOM 见本次运行 artifact（保留 30 天）。"
+          } >> "$GITHUB_STEP_SUMMARY"
