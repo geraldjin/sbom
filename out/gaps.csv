@@ -1,0 +1,16 @@
+﻿artifact_id,artifact_class,ecosystem,best_path,best_value,zero_paths,all_paths
+dotnet-newtonsoft,binary,dotnet,syft.cdx,1,trivy.fs;trivy.rootfs,syft.cdx=1;trivy.chain=1;trivy.fs=0;trivy.rootfs=0
+go-cobra,binary,go,trivy.rootfs,1,syft.cdx;trivy.chain;trivy.fs,syft.cdx=0;trivy.chain=0;trivy.fs=0;trivy.rootfs=1
+go-cobra,source-tree,go,syft.cdx,7,trivy.rootfs,syft.cdx=7;trivy.chain=7;trivy.fs=7;trivy.rootfs=0
+go-gin,binary,go,syft.cdx,2,trivy.fs,syft.cdx=2;trivy.chain=2;trivy.fs=0;trivy.rootfs=2
+go-gin,source-tree,go,syft.cdx,37,trivy.rootfs,syft.cdx=37;trivy.chain=37;trivy.fs=33;trivy.rootfs=0
+java-gradle-mockito,binary,java,syft.cdx,1,syft.unpacked;trivy.fs;trivy.rootfs;trivy.unpacked,syft.cdx=1;syft.unpacked=0;trivy.chain=1;trivy.fs=0;trivy.rootfs=0;trivy.unpacked=0
+java-gradle-mockito,source-tree,java,syft.cdx,1,trivy.fs;trivy.rootfs,syft.cdx=1;trivy.chain=1;trivy.fs=0;trivy.rootfs=0
+java-maven-commons-lang,binary,java,syft.cdx,5,trivy.fs,syft.cdx=5;trivy.chain=5;trivy.fs=0;trivy.rootfs=5
+java-maven-commons-lang,source-tree,java,syft.cdx,9,trivy.rootfs,syft.cdx=9;trivy.chain=9;trivy.fs=1;trivy.rootfs=0
+node-express,source-tree,node,trivy.rootfs,1,syft.cdx;trivy.chain;trivy.fs,syft.cdx=0;trivy.chain=0;trivy.fs=0;trivy.rootfs=1
+node-lodash,source-tree,node,trivy.rootfs,1,syft.cdx;trivy.chain;trivy.fs,syft.cdx=0;trivy.chain=0;trivy.fs=0;trivy.rootfs=1
+python-flask,binary,python,syft.unpacked,1,syft.cdx;trivy.chain;trivy.fs;trivy.rootfs;trivy.unpacked,syft.cdx=0;syft.unpacked=1;trivy.chain=0;trivy.fs=0;trivy.rootfs=0;trivy.unpacked=0
+python-flask,source-tree,python,syft.cdx,100,trivy.rootfs,syft.cdx=100;trivy.chain=100;trivy.fs=31;trivy.rootfs=0
+python-requests,binary,python,syft.unpacked,1,syft.cdx;trivy.chain;trivy.fs;trivy.rootfs;trivy.unpacked,syft.cdx=0;syft.unpacked=1;trivy.chain=0;trivy.fs=0;trivy.rootfs=0;trivy.unpacked=0
+python-requests,source-tree,python,syft.cdx,2,trivy.rootfs,syft.cdx=2;trivy.chain=2;trivy.fs=1;trivy.rootfs=0

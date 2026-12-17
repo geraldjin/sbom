@@ -1,0 +1,457 @@
+{
+  "artifact_id": "rust-ripgrep",
+  "artifact_class": "source-tree",
+  "target": "/home/runner/work/sbom/sbom/src",
+  "target_kind": "dir",
+  "trivy_target": "/home/runner/work/sbom/sbom/src",
+  "trivy_modes": [
+    "fs",
+    "rootfs"
+  ],
+  "manifests": [
+    "Cargo.lock",
+    "Cargo.toml"
+  ],
+  "trivy_manifests": [
+    "Cargo.lock",
+    "Cargo.toml"
+  ],
+  "lockfiles": [
+    "Cargo.lock"
+  ],
+  "has_lockfile": true,
+  "generated_at": "2026-12-17T03:00:07+00:00",
+  "syft": {
+    "version": "1.57.2",
+    "ok": true,
+    "run": {
+      "cmd": [
+        "syft",
+        "dir:/home/runner/work/sbom/sbom/src",
+        "-q",
+        "-o",
+        "cyclonedx-json=sbom/rust-ripgrep/source-tree/syft.cdx.json",
+        "-o",
+        "spdx-json=sbom/rust-ripgrep/source-tree/syft.spdx.json"
+      ],
+      "ok": true,
+      "exit_code": 0,
+      "duration_s": 0.787,
+      "stderr_tail": "",
+      "stdout_tail": ""
+    },
+    "cyclonedx": {
+      "spec_version": "1.7",
+      "bom_format": "CycloneDX",
+      "component_count": 98,
+      "component_count_no_file": 93,
+      "component_count_software": 73,
+      "component_count_with_purl": 81,
+      "component_types": {
+        "file": 5,
+        "library": 93
+      },
+      "purl_schemes": {
+        "cargo": 73,
+        "github": 8
+      },
+      "is_empty": false,
+      "with_hash": 5,
+      "with_license": 0,
+      "with_purl": 81,
+      "with_cpe": 93,
+      "with_supplier": 0,
+      "with_publisher": 0,
+      "with_author": 0,
+      "with_group": 0,
+      "with_version": 93,
+      "with_external_refs": 73,
+      "with_swid": 0,
+      "with_properties": 93,
+      "with_evidence": 0,
+      "with_copyright": 0,
+      "dependency_nodes": 56,
+      "dependency_edges": 173,
+      "has_metadata_component": true,
+      "has_metadata_supplier": false,
+      "has_metadata_manufacturer": false,
+      "has_metadata_authors": false,
+      "has_metadata_timestamp": true,
+      "tool_count": 1,
+      "has_serial_number": true,
+      "has_signature": false,
+      "has_compositions": false,
+      "has_vulnerabilities": false,
+      "vulnerability_count": 0,
+      "vuln_by_severity": {},
+      "vuln_with_score": 0,
+      "vuln_with_recommendation": 0,
+      "vuln_with_description": 0,
+      "vuln_with_affects": 0,
+      "vuln_with_advisories": 0,
+      "vuln_with_source": 0
+    },
+    "empty": false,
+    "spdx": {
+      "spdx_version": "SPDX-2.3",
+      "data_license": "CC0-1.0",
+      "package_count": 94,
+      "is_empty": false,
+      "with_checksum": 0,
+      "with_license_declared": 0,
+      "with_license_concluded": 0,
+      "with_copyright": 0,
+      "with_supplier": 8,
+      "with_originator": 8,
+      "with_download_location": 0,
+      "with_external_refs": 93,
+      "with_homepage": 0,
+      "with_version": 93,
+      "relationship_count": 365,
+      "has_document_namespace": true,
+      "has_creation_info": true,
+      "has_annotations": false,
+      "has_files": true,
+      "file_count": 5,
+      "has_external_document_refs": false
+    }
+  },
+  "trivy": {
+    "version": "0.77.0",
+    "modes": {
+      "fs": {
+        "run": {
+          "cmd": [
+            "trivy",
+            "fs",
+            "--quiet",
+            "--scanners",
+            "vuln,license",
+            "--format",
+            "cyclonedx",
+            "--output",
+            "sbom/rust-ripgrep/source-tree/trivy.fs.cdx.json",
+            "/home/runner/work/sbom/sbom/src"
+          ],
+          "ok": true,
+          "exit_code": 0,
+          "duration_s": 4.574,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "scan_path": "/home/runner/work/sbom/sbom/src",
+        "cyclonedx": {
+          "spec_version": "1.7",
+          "bom_format": "CycloneDX",
+          "component_count": 84,
+          "component_count_no_file": 84,
+          "component_count_software": 82,
+          "component_count_with_purl": 82,
+          "component_types": {
+            "application": 2,
+            "library": 82
+          },
+          "purl_schemes": {
+            "cargo": 82
+          },
+          "is_empty": false,
+          "with_hash": 0,
+          "with_license": 0,
+          "with_purl": 82,
+          "with_cpe": 0,
+          "with_supplier": 0,
+          "with_publisher": 0,
+          "with_author": 0,
+          "with_group": 0,
+          "with_version": 82,
+          "with_external_refs": 0,
+          "with_swid": 0,
+          "with_properties": 84,
+          "with_evidence": 0,
+          "with_copyright": 0,
+          "dependency_nodes": 85,
+          "dependency_edges": 168,
+          "has_metadata_component": true,
+          "has_metadata_supplier": false,
+          "has_metadata_manufacturer": false,
+          "has_metadata_authors": false,
+          "has_metadata_timestamp": true,
+          "tool_count": 1,
+          "has_serial_number": true,
+          "has_signature": false,
+          "has_compositions": false,
+          "has_vulnerabilities": false,
+          "vulnerability_count": 0,
+          "vuln_by_severity": {},
+          "vuln_with_score": 0,
+          "vuln_with_recommendation": 0,
+          "vuln_with_description": 0,
+          "vuln_with_affects": 0,
+          "vuln_with_advisories": 0,
+          "vuln_with_source": 0
+        },
+        "empty": false
+      },
+      "rootfs": {
+        "run": {
+          "cmd": [
+            "trivy",
+            "rootfs",
+            "--quiet",
+            "--scanners",
+            "vuln,license",
+            "--format",
+            "cyclonedx",
+            "--output",
+            "sbom/rust-ripgrep/source-tree/trivy.rootfs.cdx.json",
+            "/home/runner/work/sbom/sbom/src"
+          ],
+          "ok": true,
+          "exit_code": 0,
+          "duration_s": 0.068,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "scan_path": "/home/runner/work/sbom/sbom/src",
+        "cyclonedx": {
+          "spec_version": "1.7",
+          "bom_format": "CycloneDX",
+          "component_count": 84,
+          "component_count_no_file": 84,
+          "component_count_software": 82,
+          "component_count_with_purl": 82,
+          "component_types": {
+            "application": 2,
+            "library": 82
+          },
+          "purl_schemes": {
+            "cargo": 82
+          },
+          "is_empty": false,
+          "with_hash": 0,
+          "with_license": 0,
+          "with_purl": 82,
+          "with_cpe": 0,
+          "with_supplier": 0,
+          "with_publisher": 0,
+          "with_author": 0,
+          "with_group": 0,
+          "with_version": 82,
+          "with_external_refs": 0,
+          "with_swid": 0,
+          "with_properties": 84,
+          "with_evidence": 0,
+          "with_copyright": 0,
+          "dependency_nodes": 85,
+          "dependency_edges": 168,
+          "has_metadata_component": true,
+          "has_metadata_supplier": false,
+          "has_metadata_manufacturer": false,
+          "has_metadata_authors": false,
+          "has_metadata_timestamp": true,
+          "tool_count": 1,
+          "has_serial_number": true,
+          "has_signature": false,
+          "has_compositions": false,
+          "has_vulnerabilities": false,
+          "vulnerability_count": 0,
+          "vuln_by_severity": {},
+          "vuln_with_score": 0,
+          "vuln_with_recommendation": 0,
+          "vuln_with_description": 0,
+          "vuln_with_affects": 0,
+          "vuln_with_advisories": 0,
+          "vuln_with_source": 0
+        },
+        "empty": false
+      }
+    },
+    "ok": true,
+    "vuln": {
+      "fs": {
+        "run": {
+          "cmd": [
+            "trivy",
+            "fs",
+            "--quiet",
+            "--scanners",
+            "vuln",
+            "--format",
+            "json",
+            "--output",
+            "sbom/rust-ripgrep/source-tree/trivy.fs.vuln.json",
+            "/home/runner/work/sbom/sbom/src"
+          ],
+          "ok": true,
+          "exit_code": 0,
+          "duration_s": 0.065,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "scan_path": "/home/runner/work/sbom/sbom/src",
+        "metrics": {
+          "result_count": 2,
+          "vuln_count": 0,
+          "is_empty": true,
+          "unique_vuln_ids": 0,
+          "by_severity": {},
+          "with_cvss": 0,
+          "with_fixed_version": 0,
+          "with_references": 0,
+          "with_description": 0,
+          "with_cwe": 0,
+          "with_published_date": 0,
+          "with_title": 0,
+          "with_pkg_name": 0
+        }
+      },
+      "rootfs": {
+        "run": {
+          "cmd": [
+            "trivy",
+            "rootfs",
+            "--quiet",
+            "--scanners",
+            "vuln",
+            "--format",
+            "json",
+            "--output",
+            "sbom/rust-ripgrep/source-tree/trivy.rootfs.vuln.json",
+            "/home/runner/work/sbom/sbom/src"
+          ],
+          "ok": true,
+          "exit_code": 0,
+          "duration_s": 0.065,
+          "stderr_tail": "",
+          "stdout_tail": ""
+        },
+        "scan_path": "/home/runner/work/sbom/sbom/src",
+        "metrics": {
+          "result_count": 2,
+          "vuln_count": 0,
+          "is_empty": true,
+          "unique_vuln_ids": 0,
+          "by_severity": {},
+          "with_cvss": 0,
+          "with_fixed_version": 0,
+          "with_references": 0,
+          "with_description": 0,
+          "with_cwe": 0,
+          "with_published_date": 0,
+          "with_title": 0,
+          "with_pkg_name": 0
+        }
+      }
+    },
+    "chain": {
+      "run": {
+        "cmd": [
+          "trivy",
+          "sbom",
+          "--quiet",
+          "--scanners",
+          "vuln",
+          "--format",
+          "cyclonedx",
+          "--output",
+          "sbom/rust-ripgrep/source-tree/trivy.chain.cdx.json",
+          "sbom/rust-ripgrep/source-tree/syft.cdx.json"
+        ],
+        "ok": true,
+        "exit_code": 0,
+        "duration_s": 0.051,
+        "stderr_tail": "",
+        "stdout_tail": ""
+      },
+      "cyclonedx": {
+        "spec_version": "1.7",
+        "bom_format": "CycloneDX",
+        "component_count": 98,
+        "component_count_no_file": 98,
+        "component_count_software": 73,
+        "component_count_with_purl": 81,
+        "component_types": {
+          "application": 5,
+          "library": 93
+        },
+        "purl_schemes": {
+          "cargo": 73,
+          "github": 8
+        },
+        "is_empty": false,
+        "with_hash": 5,
+        "with_license": 0,
+        "with_purl": 81,
+        "with_cpe": 0,
+        "with_supplier": 0,
+        "with_publisher": 0,
+        "with_author": 0,
+        "with_group": 0,
+        "with_version": 93,
+        "with_external_refs": 0,
+        "with_swid": 0,
+        "with_properties": 93,
+        "with_evidence": 0,
+        "with_copyright": 0,
+        "dependency_nodes": 56,
+        "dependency_edges": 173,
+        "has_metadata_component": true,
+        "has_metadata_supplier": false,
+        "has_metadata_manufacturer": false,
+        "has_metadata_authors": false,
+        "has_metadata_timestamp": true,
+        "tool_count": 1,
+        "has_serial_number": true,
+        "has_signature": false,
+        "has_compositions": false,
+        "has_vulnerabilities": false,
+        "vulnerability_count": 0,
+        "vuln_by_severity": {},
+        "vuln_with_score": 0,
+        "vuln_with_recommendation": 0,
+        "vuln_with_description": 0,
+        "vuln_with_affects": 0,
+        "vuln_with_advisories": 0,
+        "vuln_with_source": 0
+      },
+      "empty": false
+    }
+  },
+  "files": [
+    {
+      "name": "syft.cdx.json",
+      "bytes": 109250,
+      "sha256": "af5a005eed083917c291a05f10fce25a6e3ab6d6c9a292cac81d76271cd86c9e"
+    },
+    {
+      "name": "syft.spdx.json",
+      "bytes": 193340,
+      "sha256": "04d78e972b90d872b0ce79ca760de6a7b5e15d93dd94e465c7c25b6ca0f9de7b"
+    },
+    {
+      "name": "trivy.chain.cdx.json",
+      "bytes": 140868,
+      "sha256": "1d4a579075829abc98951b51e5a265801c46fb42a1d56df3223b567f6d98ae1e"
+    },
+    {
+      "name": "trivy.fs.cdx.json",
+      "bytes": 48975,
+      "sha256": "baecefe0e0bc64727a5a296188e933d38af6f39c1b4cd62de21c4fbcffac63bb"
+    },
+    {
+      "name": "trivy.fs.vuln.json",
+      "bytes": 46119,
+      "sha256": "5d644c49439bca079bedabe13504bd12a4206a2ef9d208a3510eee25fa3e8447"
+    },
+    {
+      "name": "trivy.rootfs.cdx.json",
+      "bytes": 48975,
+      "sha256": "8fbd9c84ffb1081c0725fa525fcc24ce57533b72c7bbf00e37a418c423e60403"
+    },
+    {
+      "name": "trivy.rootfs.vuln.json",
+      "bytes": 46119,
+      "sha256": "bdec7c7b357954df7552b3b177f152057f6b9b09c535e54eba9ac15ad748770d"
+    }
+  ]
+}

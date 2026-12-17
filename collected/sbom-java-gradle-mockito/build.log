@@ -1,0 +1,8 @@
+/home/runner/work/sbom/sbom/src/mockito-core/src/main/java/org/mockito/internal/configuration/plugins/DefaultMockitoPlugins.java:115: warning: [removal] getInlineMockMaker() in MockitoPlugins has been deprecated and marked for removal
+    public MockMaker getInlineMockMaker() {
+                     ^
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+1 warning

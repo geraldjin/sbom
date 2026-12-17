@@ -1,0 +1,9 @@
+  Determining projects to restore...
+  Restored /home/runner/work/sbom/sbom/src/Src/Newtonsoft.Json/Newtonsoft.Json.csproj (in 2.43 sec).
+  Newtonsoft.Json -> /home/runner/work/sbom/sbom/src/Src/Newtonsoft.Json/bin/Release/netstandard2.0/Newtonsoft.Json.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.02

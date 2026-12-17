@@ -1,0 +1,72 @@
+[1m[92m    Updating[0m crates.io index
+[1m[92m Downloading[0m crates ...
+[1m[92m  Downloaded[0m termcolor v1.4.1
+[1m[92m  Downloaded[0m encoding_rs_io v0.1.8
+[1m[92m  Downloaded[0m same-file v1.0.6
+[1m[92m  Downloaded[0m zmij v1.0.23
+[1m[92m  Downloaded[0m serde_core v1.0.229
+[1m[92m  Downloaded[0m libc v0.2.191
+[1m[92m  Downloaded[0m simdutf8 v0.1.5
+[1m[92m  Downloaded[0m regex-automata v0.4.19
+[1m[92m  Downloaded[0m anyhow v1.0.104
+[1m[92m  Downloaded[0m itoa v1.0.19
+[1m[92m  Downloaded[0m crossbeam-deque v0.8.8
+[1m[92m  Downloaded[0m textwrap v0.16.4
+[1m[92m  Downloaded[0m aho-corasick v1.1.5
+[1m[92m  Downloaded[0m scopeguard v1.2.0
+[1m[92m  Downloaded[0m serde_json v1.0.154
+[1m[92m  Downloaded[0m cfg-if v1.0.5
+[1m[92m  Downloaded[0m walkdir v2.5.1
+[1m[92m  Downloaded[0m rustversion v1.0.23
+[1m[92m  Downloaded[0m encoding_rs v0.8.44
+[1m[92m  Downloaded[0m memchr v2.8.3
+[1m[92m  Downloaded[0m crossbeam-epoch v0.9.21
+[1m[92m  Downloaded[0m bstr v1.14.0
+[1m[92m  Downloaded[0m regex-syntax v0.8.12
+[1m[92m  Downloaded[0m multiversion_no_op v1.0.0
+[1m[92m  Downloaded[0m log v0.4.35
+[1m[92m  Downloaded[0m serde v1.0.229
+[1m[92m  Downloaded[0m core_detect v1.0.0
+[1m[92m  Downloaded[0m crossbeam-utils v0.8.23
+[1m[92m  Downloaded[0m memmap2 v0.9.12
+[1m[92m  Downloaded[0m lexopt v0.3.2
+[1m[92m   Compiling[0m memchr v2.8.3
+[1m[92m   Compiling[0m regex-syntax v0.8.12
+[1m[92m   Compiling[0m rustversion v1.0.23
+[1m[92m   Compiling[0m log v0.4.35
+[1m[92m   Compiling[0m aho-corasick v1.1.5
+[1m[92m   Compiling[0m libc v0.2.191
+[1m[92m   Compiling[0m regex-automata v0.4.19
+[1m[92m   Compiling[0m encoding_rs v0.8.44
+[1m[92m   Compiling[0m serde_core v1.0.229
+[1m[92m   Compiling[0m multiversion_no_op v1.0.0
+[1m[92m   Compiling[0m core_detect v1.0.0
+[1m[92m   Compiling[0m zmij v1.0.23
+[1m[92m   Compiling[0m crossbeam-utils v0.8.23
+[1m[92m   Compiling[0m simdutf8 v0.1.5
+[1m[92m   Compiling[0m scopeguard v1.2.0
+[1m[92m   Compiling[0m cfg-if v1.0.5
+[1m[92m   Compiling[0m bstr v1.14.0
+[1m[92m   Compiling[0m grep-matcher v0.1.10 (/home/runner/work/sbom/sbom/src/crates/matcher)
+[1m[92m   Compiling[0m serde v1.0.229
+[1m[92m   Compiling[0m crossbeam-epoch v0.9.21
+[1m[92m   Compiling[0m serde_json v1.0.154
+[1m[92m   Compiling[0m globset v0.4.22 (/home/runner/work/sbom/sbom/src/crates/globset)
+[1m[92m   Compiling[0m encoding_rs_io v0.1.8
+[1m[92m   Compiling[0m memmap2 v0.9.12
+[1m[92m   Compiling[0m itoa v1.0.19
+[1m[92m   Compiling[0m termcolor v1.4.1
+[1m[92m   Compiling[0m crossbeam-deque v0.8.8
+[1m[92m   Compiling[0m grep-searcher v0.1.18 (/home/runner/work/sbom/sbom/src/crates/searcher)
+[1m[92m   Compiling[0m anyhow v1.0.104
+[1m[92m   Compiling[0m same-file v1.0.6
+[1m[92m   Compiling[0m walkdir v2.5.1
+[1m[92m   Compiling[0m grep-printer v0.3.2 (/home/runner/work/sbom/sbom/src/crates/printer)
+[1m[92m   Compiling[0m grep-cli v0.1.13 (/home/runner/work/sbom/sbom/src/crates/cli)
+[1m[92m   Compiling[0m grep-regex v0.1.15 (/home/runner/work/sbom/sbom/src/crates/regex)
+[1m[92m   Compiling[0m ripgrep v16.0.0 (/home/runner/work/sbom/sbom/src)
+[1m[92m   Compiling[0m grep v0.4.2 (/home/runner/work/sbom/sbom/src/crates/grep)
+[1m[92m   Compiling[0m ignore v0.4.35 (/home/runner/work/sbom/sbom/src/crates/ignore)
+[1m[92m   Compiling[0m textwrap v0.16.4
+[1m[92m   Compiling[0m lexopt v0.3.2
+[1m[92m    Finished[0m `release` profile [optimized + debuginfo] target(s) in 25.28s

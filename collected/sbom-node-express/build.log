@@ -1,0 +1,26 @@
+
+added 403 packages in 6s
+npm notice
+npm notice 📦  express@5.3.0
+npm notice Tarball Contents
+npm notice 1.2kB LICENSE
+npm notice 10.4kB Readme.md
+npm notice 224B index.js
+npm notice 14.0kB lib/application.js
+npm notice 1.6kB lib/express.js
+npm notice 12.3kB lib/request.js
+npm notice 25.1kB lib/response.js
+npm notice 5.3kB lib/utils.js
+npm notice 3.8kB lib/view.js
+npm notice 2.7kB package.json
+npm notice Tarball Details
+npm notice name: express
+npm notice version: 5.3.0
+npm notice filename: express-5.3.0.tgz
+npm notice package size: 23.0 kB
+npm notice unpacked size: 76.6 kB
+npm notice shasum: 84e82822c50ad2b02bfb8b20a951c8118a2b6710
+npm notice integrity: sha512-WJa2N3bjFLD/s[...]70Si/TQUexH6w==
+npm notice total files: 10
+npm notice
+express-5.3.0.tgz
