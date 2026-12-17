@@ -274,7 +274,7 @@ jobs:
           import os, pathlib, shutil
           src = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / "collected"
           dst = pathlib.Path("collected")
-          for p in src.rglob("metrics.json"):
+          for p in list(src.rglob("metrics.json")) + list(src.rglob("build.log")):
               q = dst / p.relative_to(src)
               q.parent.mkdir(parents=True, exist_ok=True)
               shutil.copy2(p, q)
